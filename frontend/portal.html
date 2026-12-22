@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Judges and admins</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="wide">
+    <div class="topbar">
+      <div>
+        <p class="eyebrow" id="event-name">Film festival</p>
+        <h1>Judging room.</h1>
+      </div>
+      <div id="who" class="hidden">
+        <span id="who-email" class="meta"></span>
+        <button id="signout" class="ghost" type="button">Sign out</button>
+      </div>
+    </div>
+
+    <!-- Sign in -->
+    <form id="login" class="card" style="max-width:420px" novalidate>
+      <h2>Sign in</h2>
+      <div class="field"><label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password" required></div>
+      <button type="submit">Sign in</button>
+      <p class="msg" id="login-msg" role="status" aria-live="polite"></p>
+    </form>
+
+    <!-- First-time password change -->
+    <form id="newpass" class="card hidden" style="max-width:420px" novalidate>
+      <h2>Choose a new password</h2>
+      <p class="meta">You signed in with a temporary password. Pick one with at least 12 characters, with upper and lower case letters and a number.</p>
+      <div class="field"><label for="new-password">New password</label><input id="new-password" type="password" autocomplete="new-password" required></div>
+      <button type="submit">Save and continue</button>
+      <p class="msg" id="newpass-msg" role="status" aria-live="polite"></p>
+    </form>
+
+    <!-- App -->
+    <section id="app" class="hidden">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-films" aria-selected="true">Films</button>
+        <button type="button" role="tab" id="tab-board" aria-selected="false" class="hidden">Leaderboard</button>
+      </div>
+      <div id="films"></div>
+      <div id="board" class="hidden"></div>
+      <p class="msg" id="app-msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <p class="foot"><a href="index.html">Back to submissions</a></p>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="portal.js"></script>
+</body>
+</html>

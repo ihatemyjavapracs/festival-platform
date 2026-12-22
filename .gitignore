@@ -1,0 +1,28 @@
+# Terraform
+infra/.terraform/
+infra/.build/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/tfplan
+infra/crash.log
+*.tfvars
+!example.tfvars
+
+# Generated at deploy time; contains this deployment's resource IDs
+frontend/config.js
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Never commit secrets
+.env
+*.pem

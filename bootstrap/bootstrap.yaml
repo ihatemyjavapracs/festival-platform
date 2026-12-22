@@ -1,0 +1,215 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  One-time setup for festival-platform. Creates the Terraform state bucket and
+  an IAM role that GitHub Actions can assume through OIDC (no stored access keys).
+  Deploy once from the CloudFormation console, then never touch it again.
+
+Parameters:
+  GitHubOwner:
+    Type: String
+    Description: GitHub username or organisation that owns the repo.
+  GitHubRepo:
+    Type: String
+    Default: festival-platform
+  ProjectName:
+    Type: String
+    Default: festival-platform
+    Description: Resource name prefix. Must match the Terraform "project" variable.
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set to false only if this AWS account already has a GitHub OIDC provider.
+
+Conditions:
+  CreateProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${ProjectName}-tfstate-${AWS::AccountId}"
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  StateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt StateBucket.Arn
+              - !Sub "${StateBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-github-deploy"
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateProvider
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                # Only the main branch of this one repository can deploy. The
+                # "production" environment is what the deploy job runs under.
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:production"
+      ManagedPolicyArns:
+        - !Ref DeployPolicy
+
+  # Scoped to this project's name prefix wherever AWS allows it. If a deploy
+  # fails with AccessDenied, the error names the missing action: add it here.
+  DeployPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "${ProjectName}-github-deploy"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: Storage
+            Effect: Allow
+            Action: "s3:*"
+            Resource:
+              - !Sub "arn:aws:s3:::${ProjectName}-*"
+              - !Sub "arn:aws:s3:::${ProjectName}-*/*"
+          - Sid: Database
+            Effect: Allow
+            Action: "dynamodb:*"
+            Resource:
+              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-*"
+              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-*/*"
+          - Sid: DynamoDbRead
+            Effect: Allow
+            Action:
+              - dynamodb:DescribeLimits
+              - dynamodb:ListTables
+            Resource: "*"
+          - Sid: Functions
+            Effect: Allow
+            Action: "lambda:*"
+            Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${ProjectName}-*"
+          - Sid: FunctionRoles
+            Effect: Allow
+            Action:
+              - iam:CreateRole
+              - iam:DeleteRole
+              - iam:GetRole
+              - iam:PassRole
+              - iam:UpdateRole
+              - iam:UpdateAssumeRolePolicy
+              - iam:TagRole
+              - iam:UntagRole
+              - iam:ListRoleTags
+              - iam:PutRolePolicy
+              - iam:GetRolePolicy
+              - iam:DeleteRolePolicy
+              - iam:ListRolePolicies
+              - iam:ListAttachedRolePolicies
+              - iam:ListInstanceProfilesForRole
+            Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/${ProjectName}-*"
+          - Sid: AttachOnlyLambdaLogging
+            Effect: Allow
+            Action:
+              - iam:AttachRolePolicy
+              - iam:DetachRolePolicy
+            Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/${ProjectName}-*"
+            Condition:
+              ArnEquals:
+                "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+          - Sid: Api
+            Effect: Allow
+            Action: "apigateway:*"
+            Resource:
+              - !Sub "arn:aws:apigateway:${AWS::Region}::/apis"
+              - !Sub "arn:aws:apigateway:${AWS::Region}::/apis/*"
+              - !Sub "arn:aws:apigateway:${AWS::Region}::/tags/*"
+          - Sid: Logs
+            Effect: Allow
+            Action: "logs:*"
+            Resource:
+              - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-*"
+              - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-*:*"
+              - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/apigateway/${ProjectName}-*"
+              - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/apigateway/${ProjectName}-*:*"
+          - Sid: LogsDescribe
+            Effect: Allow
+            Action:
+              - logs:DescribeLogGroups
+              - logs:ListTagsForResource
+              - logs:ListTagsLogGroup
+            Resource: "*"
+          - Sid: Alarms
+            Effect: Allow
+            Action:
+              - cloudwatch:PutMetricAlarm
+              - cloudwatch:DeleteAlarms
+              - cloudwatch:DescribeAlarms
+              - cloudwatch:ListTagsForResource
+              - cloudwatch:TagResource
+              - cloudwatch:UntagResource
+            Resource: "*"
+          - Sid: AlertTopic
+            Effect: Allow
+            Action: "sns:*"
+            Resource: !Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${ProjectName}-*"
+          # These services do not support name-prefix scoping, so they are limited
+          # by action family and region instead.
+          - Sid: Cdn
+            Effect: Allow
+            Action: "cloudfront:*"
+            Resource: "*"
+          - Sid: Auth
+            Effect: Allow
+            Action: "cognito-idp:*"
+            Resource: "*"
+            Condition:
+              StringEquals:
+                "aws:RequestedRegion": !Ref "AWS::Region"
+          - Sid: Identity
+            Effect: Allow
+            Action: sts:GetCallerIdentity
+            Resource: "*"
+
+Outputs:
+  DeployRoleArn:
+    Description: Save as the GitHub repository variable AWS_ROLE_ARN.
+    Value: !GetAtt DeployRole.Arn
+  StateBucketName:
+    Description: Save as the GitHub repository variable TF_STATE_BUCKET.
+    Value: !Ref StateBucket

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Submit your film</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow" id="event-name">Film festival</p>
+    <h1>Submit your film.</h1>
+    <p class="lede">Tell us about your team, then upload your video. Your film is judged blind: judges see the title and category, never the team.</p>
+
+    <form id="form" class="card" novalidate>
+      <div class="row">
+        <div class="field">
+          <label for="teamName">Team name</label>
+          <input id="teamName" type="text" maxlength="80" required autocomplete="organization">
+        </div>
+        <div class="field">
+          <label for="filmTitle">Film title</label>
+          <input id="filmTitle" type="text" maxlength="100" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="email">Contact email</label>
+        <input id="email" type="email" maxlength="120" required autocomplete="email">
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="category">Category</label>
+          <select id="category" required></select>
+        </div>
+        <div class="field">
+          <label for="teamSize">Team size</label>
+          <input id="teamSize" type="number" min="1" max="20" value="3" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="video">Video file (<span id="limits">.mp4, .mov or .mkv</span>)</label>
+        <input id="video" type="file" accept=".mp4,.mov,.mkv,video/*" required>
+      </div>
+
+      <!-- Honeypot: hidden from people, tempting to bots. -->
+      <div class="hp" aria-hidden="true">
+        <label for="website">Website</label>
+        <input id="website" type="text" tabindex="-1" autocomplete="off">
+      </div>
+
+      <button id="submit" type="submit">Submit film</button>
+      <div class="progress hidden" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+      <p class="msg" id="msg" role="status" aria-live="polite"></p>
+    </form>
+
+    <p class="foot"><a href="portal.html">Judges and admins sign in</a></p>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="submit.js"></script>
+</body>
+</html>
